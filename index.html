@@ -1,0 +1,1740 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Extract Function — 직접 해보는 함수 추출 튜토리얼</title>
+    <meta
+      name="description"
+      content="긴 함수에서 의미 있는 코드를 골라 새 함수로 빼내는 'Extract Function' 리팩토링을 장바구니·좋아요·회원가입 예제로 직접 해보며 배우는 초보자용 인터랙티브 튜토리얼."
+    />
+    <style>
+/* @MX:NOTE: 디자인 토큰 — Swiss 미니멀. AI Slop 방지: 액센트 1색(인디고), 8px 그리드,
+   radius[0,4,8,12], 폰트 4크기/weight 2종. 코드 없는 추상 시각화(공장 라인) 전용. */
+:root {
+	/* 색 60-30-10 */
+	--bg-surface: #fafafa;
+	--bg-card: #ffffff;
+	--bg-machine: #1a1a2e; /* 큰 기계(다크) */
+	--bg-banner: #f0f0ff;
+	--text-primary: #1d1d1f;
+	--text-on-dark: #e5e5e5;
+	--text-secondary: #6b7280;
+	--border-default: #e5e5e5;
+	--color-accent: #4f46e5; /* 인디고 — 추출 묶음·모듈·신호선 */
+	--color-accent-hover: #4338ca;
+	--color-accent-active: #3730a3;
+	--highlight-hover: rgba(79, 70, 229, 0.1);
+	--color-success: #16a34a;
+	--color-warning: #d97706;
+	--color-disabled: #9ca3af;
+	--text-on-dark-muted: #9aa7ba; /* 다크 위 보조 텍스트 WCAG AA */
+	/* 흐름 3색(액센트와 분리, 저채도) */
+	--flow-in: #3b6fb0; /* 입력(매개변수) */
+	--flow-out: #4f8a5b; /* 출력(반환) */
+	--flow-local: #c98a2b; /* 지역 */
+	/* 간격 8px 그리드 */
+	--sp-xs: 8px;
+	--sp-sm: 16px;
+	--sp-md: 24px;
+	--sp-lg: 32px;
+	/* radius */
+	--r-sm: 4px;
+	--r-md: 8px;
+	--r-lg: 12px;
+	/* shadow */
+	--shadow-machine: 0 4px 24px rgba(0, 0, 0, 0.35);
+	--shadow-surface: 0 1px 4px rgba(0, 0, 0, 0.08);
+	/* 폰트 */
+	--font-ui: "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+	--font-mono: "JetBrains Mono", "SFMono-Regular", "Courier New", monospace;
+	--transition: 0.3s ease-in-out;
+}
+
+* {
+	box-sizing: border-box;
+}
+html {
+	-webkit-text-size-adjust: 100%;
+}
+body {
+	margin: 0;
+	font-family: var(--font-ui);
+	font-size: 16px;
+	font-weight: 400;
+	line-height: 1.6;
+	color: var(--text-primary);
+	background: var(--bg-surface);
+}
+.app {
+	max-width: 960px;
+	margin: 0 auto;
+	padding: 0 var(--sp-lg);
+}
+.sr-live {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+/* ===== 헤더 ===== */
+.app-header {
+	padding: var(--sp-lg) 0 var(--sp-sm);
+	border-bottom: 1px solid var(--border-default);
+}
+.app-header__title {
+	margin: 0;
+	font-size: 32px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+.app-header__subtitle {
+	margin: var(--sp-xs) 0 0;
+	font-size: 16px;
+	color: var(--text-secondary);
+}
+
+/* ===== 진행 표시 ===== */
+.progress {
+	padding: var(--sp-sm) 0;
+	position: sticky;
+	top: 0;
+	background: var(--bg-surface);
+	z-index: 10;
+	border-bottom: 1px solid var(--border-default);
+}
+.progress__dots {
+	display: flex;
+	gap: var(--sp-xs);
+	flex-wrap: wrap;
+	margin-bottom: var(--sp-sm);
+}
+.progress__dot {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	background: none;
+	border: none;
+	cursor: pointer;
+	padding: 4px;
+	flex: 1 1 0;
+	min-width: 44px;
+	min-height: 44px;
+	font-family: inherit;
+	color: var(--text-secondary);
+	transition: color var(--transition);
+}
+.progress__dot:hover {
+	color: var(--color-accent);
+}
+.progress__dot:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+	border-radius: var(--r-sm);
+}
+.progress__mark {
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	border: 2px solid var(--border-default);
+	background: var(--bg-card);
+	transition: all var(--transition);
+}
+.progress__dot.is-current .progress__mark {
+	border-color: var(--color-accent);
+	box-shadow: 0 0 0 3px var(--highlight-hover);
+}
+.progress__dot.is-done .progress__mark {
+	background: var(--color-accent);
+	border-color: var(--color-accent);
+}
+.progress__dot.is-current .progress__label,
+.progress__dot.is-done .progress__label {
+	color: var(--text-primary);
+}
+.progress__label {
+	font-size: 14px;
+}
+.progress__track {
+	height: 8px;
+	background: var(--border-default);
+	overflow: hidden;
+}
+.progress__fill {
+	height: 100%;
+	background: var(--color-accent);
+	width: 0;
+	transition: width var(--transition);
+}
+.progress__pct {
+	display: inline-block;
+	margin-top: 4px;
+	font-size: 14px;
+	color: var(--text-secondary);
+}
+
+/* ===== 스텝 카드 ===== */
+.step-container {
+	padding: var(--sp-lg) 0;
+}
+.step {
+	background: var(--bg-card);
+	border: 1px solid var(--border-default);
+	border-radius: var(--r-lg);
+	box-shadow: var(--shadow-surface);
+	padding: var(--sp-lg);
+	/* @MX:NOTE: fade-in 애니메이션 제거 — 일부 환경에서 opacity 잔류 버그. 가시성 우선. */
+}
+.step__title {
+	font-size: 20px;
+	font-weight: 600;
+	margin: 0 0 var(--sp-sm);
+}
+.step__lead {
+	margin: 0 0 var(--sp-md);
+	color: var(--text-primary);
+}
+.callout {
+	border-left: 4px solid var(--color-accent);
+	background: var(--bg-banner);
+	padding: var(--sp-sm);
+	border-radius: var(--r-md);
+	margin: var(--sp-md) 0;
+}
+.callout--next {
+	border-left-color: var(--color-success);
+	background: #f0fdf4;
+}
+.task__guide {
+	margin: 0 0 var(--sp-md);
+	padding: var(--sp-sm);
+	background: var(--bg-banner);
+	border-radius: var(--r-md);
+	font-size: 14px;
+	line-height: 1.7;
+	color: var(--text-primary);
+}
+
+/* ===== 개념 미니 도식 (코드 없는 추상) ===== */
+.concept-mini {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--sp-sm);
+	flex-wrap: wrap;
+	margin: var(--sp-md) 0;
+}
+.concept-mini__box {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	background: var(--bg-machine);
+	border-radius: 0;
+	padding: var(--sp-md) var(--sp-sm) var(--sp-lg);
+	box-shadow: var(--shadow-machine);
+}
+.concept-mini__box--slim {
+	background: var(--bg-machine);
+}
+.concept-mini__box--mod {
+	border-radius: var(--r-lg);
+	border: 2px solid var(--color-accent);
+}
+.concept-mini__cap {
+	position: absolute;
+	bottom: 6px;
+	left: 0;
+	right: 0;
+	text-align: center;
+	font-size: 12px;
+	color: var(--text-on-dark-muted);
+}
+.concept-mini__box--mod .concept-mini__cap {
+	color: #c7c2ff;
+}
+.concept-mini__split {
+	display: flex;
+	flex-direction: column;
+	gap: var(--sp-xs);
+}
+.concept-mini__arrow {
+	font-size: 24px;
+	color: var(--color-accent);
+}
+.cm-dot {
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 12px;
+}
+.cm-dot--plain {
+	background: #5b6470;
+}
+.cm-dot--pick {
+	background: var(--color-accent);
+}
+.cm-dot--call {
+	background: transparent;
+	color: var(--color-accent);
+	font-weight: 700;
+}
+
+/* ===== 3단계 요약 ===== */
+.recipe {
+	margin-top: var(--sp-lg);
+}
+.recipe__title {
+	font-size: 20px;
+	font-weight: 600;
+	margin: 0 0 var(--sp-sm);
+}
+.recipe__list {
+	margin: 0;
+	padding-left: var(--sp-md);
+}
+.recipe__list li {
+	margin-bottom: var(--sp-xs);
+}
+.recipe__note {
+	color: var(--text-secondary);
+	margin-top: var(--sp-md);
+}
+
+/* ===== 공장 라인 시각화 무대 ===== */
+.factory {
+	margin: var(--sp-md) 0;
+}
+.factory__board {
+	display: grid;
+	grid-template-columns: 1.4fr 1fr;
+	gap: var(--sp-md);
+	align-items: stretch; /* 두 박스(큰 기계·모듈) 높이 통일 */
+}
+.machine {
+	background: var(--bg-machine);
+	box-shadow: var(--shadow-machine);
+	padding: var(--sp-sm);
+	color: var(--text-on-dark);
+}
+.machine--body {
+	border-radius: 0; /* 각진 = 거친 큰 기계 */
+	transition: max-width var(--transition);
+	display: flex;
+	flex-direction: column;
+}
+/* 톱니 줄이 남는 세로 공간을 채워 게이지를 바닥에 정렬 → 모듈과 높이/리듬 통일 */
+.machine--body .teeth {
+	flex: 1 0 auto;
+	align-content: flex-start;
+}
+.machine--module {
+	border-radius: var(--r-lg); /* 둥근 = 정돈된 모듈 */
+	border: 2px dashed rgba(229, 229, 229, 0.3);
+	min-height: 140px;
+	display: flex;
+	flex-direction: column;
+	transition: border-color var(--transition);
+}
+.machine--module.is-filled {
+	border-style: solid;
+	border-color: var(--color-accent);
+}
+.machine__label {
+	font-size: 14px;
+	color: var(--text-on-dark-muted);
+	margin-bottom: var(--sp-sm);
+}
+.machine__label--tag {
+	color: #c7c2ff;
+	font-weight: 600;
+}
+.machine__placeholder {
+	margin: auto;
+	text-align: center;
+	font-size: 14px;
+	color: var(--text-on-dark-muted);
+	line-height: 1.6;
+}
+
+/* 톱니 줄 */
+.teeth {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+	min-height: 56px;
+}
+.teeth--module {
+	margin-top: var(--sp-xs);
+}
+.tooth {
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	flex-shrink: 0;
+	position: relative;
+	transition:
+		transform 0.6s ease,
+		opacity 0.6s ease;
+}
+/* 톱니 안쪽 십자(기계 느낌) */
+.tooth::before,
+.tooth::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	background: rgba(255, 255, 255, 0.25);
+}
+.tooth::before {
+	width: 60%;
+	height: 4px;
+}
+.tooth::after {
+	width: 4px;
+	height: 60%;
+}
+.tooth--plain {
+	background: #5b6470;
+	animation: spin 6s linear infinite;
+}
+.tooth--pick {
+	background: var(--color-accent);
+	animation: spin 4s linear infinite;
+	box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.4);
+}
+/* 추출 전: 청록 묶음이 "나를 떼어내요" 하고 은은히 맥동 — 어디를 떼는지 직관 유도 */
+.factory[data-extracted="false"] .machine--body .tooth--pick {
+	box-shadow:
+		0 0 0 2px rgba(79, 70, 229, 0.5),
+		0 0 12px 2px rgba(79, 70, 229, 0.45);
+	animation:
+		spin 4s linear infinite,
+		glow 2s ease-in-out infinite;
+}
+@keyframes glow {
+	0%,
+	100% {
+		box-shadow:
+			0 0 0 2px rgba(79, 70, 229, 0.5),
+			0 0 8px 1px rgba(79, 70, 229, 0.35);
+	}
+	50% {
+		box-shadow:
+			0 0 0 2px rgba(79, 70, 229, 0.7),
+			0 0 18px 4px rgba(79, 70, 229, 0.6);
+	}
+}
+@keyframes spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+/* 큰 기계에서 떠나간 묶음 — 모듈 쪽(우상향)으로 날아가며 사라짐 */
+.machine--body .tooth--pick.is-flown {
+	animation: fly-out 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+@keyframes fly-out {
+	0% {
+		transform: translate(0, 0) scale(1) rotate(0deg);
+		opacity: 1;
+	}
+	60% {
+		transform: translate(120px, -36px) scale(1.1) rotate(180deg);
+		opacity: 1;
+		width: 32px;
+		margin: 0;
+	}
+	100% {
+		transform: translate(220px, -16px) scale(0.2) rotate(360deg);
+		opacity: 0;
+		width: 0;
+		margin: 0 -5px;
+	}
+}
+@keyframes fly-down {
+	0% {
+		transform: translateY(0) scale(1) rotate(0deg);
+		opacity: 1;
+	}
+	60% {
+		transform: translateY(40px) scale(1.1) rotate(180deg);
+		opacity: 1;
+	}
+	100% {
+		transform: translateY(80px) scale(0.2) rotate(360deg);
+		opacity: 0;
+		width: 0;
+		margin: 0 -5px;
+	}
+}
+/* 추출된 톱니가 모듈에 안착할 때 통통 떨어지는 등장 */
+.tooth--pick.is-settled {
+	animation:
+		drop-in 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) backwards,
+		spin 4s linear infinite 0.55s;
+}
+.teeth--module .tooth--pick.is-settled:nth-child(2) {
+	animation-delay: 0.12s, 0.67s;
+}
+.teeth--module .tooth--pick.is-settled:nth-child(3) {
+	animation-delay: 0.24s, 0.79s;
+}
+@keyframes drop-in {
+	0% {
+		transform: translateY(-48px) scale(0.4);
+		opacity: 0;
+	}
+	100% {
+		transform: translateY(0) scale(1);
+		opacity: 1;
+	}
+}
+/* 호출 표식(빈자리) */
+.call-mark {
+	font-size: 24px;
+	color: var(--color-accent);
+	opacity: 0;
+	max-width: 0;
+	overflow: hidden;
+	transition:
+		opacity 0.4s ease 0.4s,
+		max-width 0.4s ease 0.4s;
+}
+.call-mark.is-active {
+	opacity: 1;
+	max-width: 32px;
+	animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse {
+	0%,
+	100% {
+		opacity: 0.5;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+
+/* 검수 게이지(동작 보존) */
+.gauge {
+	margin-top: var(--sp-sm);
+	display: flex;
+	align-items: center;
+	gap: var(--sp-xs);
+	flex-wrap: wrap;
+	font-size: 14px;
+}
+.gauge__label {
+	color: var(--text-on-dark-muted);
+}
+.gauge__count {
+	color: var(--color-success);
+	letter-spacing: 2px;
+}
+.gauge__badge {
+	font-size: 12px;
+	color: var(--color-success);
+	border: 1px solid var(--color-success);
+	border-radius: var(--r-lg);
+	padding: 2px var(--sp-xs);
+}
+
+/* 흐름 범례/입자 */
+.flow2 {
+	margin-top: var(--sp-md);
+	padding: var(--sp-sm);
+	background: var(--bg-card);
+	border: 1px solid var(--border-default);
+	border-radius: var(--r-md);
+}
+.flow2__head {
+	font-weight: 600;
+	margin-bottom: var(--sp-sm);
+}
+.flow2__lane {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--sp-sm);
+	padding: var(--sp-xs) 0;
+}
+.flow2__arrow {
+	font-size: 22px;
+	width: 28px;
+	text-align: center;
+	flex-shrink: 0;
+}
+.flow2__lane--in .flow2__arrow {
+	color: var(--flow-in);
+}
+.flow2__lane--out .flow2__arrow {
+	color: var(--flow-out);
+}
+.flow2__lane--local .flow2__arrow {
+	color: var(--flow-local);
+}
+.flow2__dots {
+	display: flex;
+	gap: 6px;
+	margin-bottom: 2px;
+}
+.flow2__dot {
+	font-size: 16px;
+	display: inline-block;
+}
+/* 흐르는 입자 — 방향별로 미세하게 흘러 움직임을 체감시킨다 */
+.flow2__dot--in {
+	color: var(--flow-in);
+	animation: drift-right 1.8s ease-in-out infinite;
+}
+.flow2__dot--out {
+	color: var(--flow-out);
+	animation: drift-left 1.8s ease-in-out infinite;
+}
+.flow2__dot--local {
+	color: var(--flow-local);
+	animation: orbit 3s linear infinite;
+}
+.flow2__dots .flow2__dot:nth-child(2) {
+	animation-delay: 0.3s;
+}
+.flow2__dots .flow2__dot:nth-child(3) {
+	animation-delay: 0.6s;
+}
+@keyframes drift-right {
+	0%,
+	100% {
+		transform: translateX(-4px);
+		opacity: 0.6;
+	}
+	50% {
+		transform: translateX(4px);
+		opacity: 1;
+	}
+}
+@keyframes drift-left {
+	0%,
+	100% {
+		transform: translateX(4px);
+		opacity: 0.6;
+	}
+	50% {
+		transform: translateX(-4px);
+		opacity: 1;
+	}
+}
+@keyframes orbit {
+	to {
+		transform: rotate(360deg);
+	}
+}
+.flow2__title {
+	font-weight: 600;
+	font-size: 14px;
+}
+.flow2__sub {
+	font-size: 13px;
+	color: var(--text-secondary);
+}
+
+.stage-controls {
+	display: flex;
+	gap: var(--sp-sm);
+	flex-wrap: wrap;
+	margin-top: var(--sp-md);
+}
+
+/* ===== 버튼 ===== */
+.btn {
+	font-family: inherit;
+	font-size: 16px;
+	font-weight: 600;
+	padding: 12px var(--sp-md);
+	min-height: 44px;
+	border: none;
+	border-radius: var(--r-md);
+	cursor: pointer;
+	transition:
+		background var(--transition),
+		opacity var(--transition);
+}
+.btn--primary {
+	background: var(--color-accent);
+	color: #fff;
+}
+.btn--primary:hover {
+	background: var(--color-accent-hover);
+}
+.btn--primary:active {
+	background: var(--color-accent-active);
+}
+.btn--primary:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+.btn--primary:disabled {
+	background: var(--color-disabled);
+	cursor: not-allowed;
+}
+.btn--secondary {
+	background: var(--bg-card);
+	color: var(--color-accent);
+	border: 1px solid var(--color-accent);
+}
+.btn--secondary:hover {
+	background: var(--highlight-hover);
+}
+.btn--secondary:focus-visible {
+	outline: 2px solid var(--color-accent);
+	outline-offset: 2px;
+}
+
+/* ===== 요약 ===== */
+.score {
+	text-align: center;
+	margin: var(--sp-lg) 0;
+}
+.score__badge {
+	width: 88px;
+	height: 88px;
+	border-radius: 50%;
+	margin: 0 auto var(--sp-sm);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--color-success);
+	color: #fff;
+	font-size: 44px;
+	font-weight: 600;
+}
+.score__msg {
+	color: var(--text-primary);
+	max-width: 520px;
+	margin: 0 auto;
+	line-height: 1.7;
+}
+.summary__subtitle {
+	font-size: 20px;
+	font-weight: 600;
+}
+.checklist {
+	list-style: none;
+	margin: 0 0 var(--sp-md);
+	padding: 0;
+}
+.checklist__item {
+	display: flex;
+	gap: var(--sp-xs);
+	align-items: flex-start;
+	margin-bottom: var(--sp-xs);
+}
+.checklist__mark {
+	color: var(--color-success);
+	font-weight: 700;
+}
+
+/* ===== 네비 ===== */
+.nav {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--sp-sm);
+	padding: var(--sp-sm) 0 var(--sp-lg);
+}
+
+/* ===== 반응형: 모바일 <768 ===== */
+@media (max-width: 767px) {
+	.app {
+		padding: 0 var(--sp-sm);
+	}
+	.app-header__title {
+		font-size: 20px;
+	}
+	.step {
+		padding: var(--sp-sm);
+	}
+	.nav .btn {
+		flex: 1 1 0;
+	}
+	.progress__label {
+		font-size: 12px;
+	}
+	/* 공장: 세로 적층(큰 기계 위 / 모듈 아래) */
+	.factory__board {
+		grid-template-columns: 1fr;
+	}
+	/* 모바일: 모듈이 아래에 있으므로 아래로 떨어져 나감 */
+	.machine--body .tooth--pick.is-flown {
+		animation: fly-down 0.7s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+	}
+	.stage-controls .btn {
+		flex: 1 1 0;
+	}
+	.concept-mini {
+		flex-direction: column;
+	}
+	.concept-mini__arrow {
+		transform: rotate(90deg);
+	}
+}
+
+/* 접근성: 모션 최소화 — 톱니 회전·이동 정지, 정적 상태로 의미 전달 */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+	/* 묶음이 '사라짐' 대신 흐려져 남아 전/후 비교가 끊기지 않게 */
+	.machine--body .tooth--pick.is-flown {
+		opacity: 0.25;
+		transform: none;
+		width: 32px;
+		margin: 0;
+	}
+}
+
+</style>
+  </head>
+  <body>
+    <main class="app">
+      <header class="app-header">
+        <h1 class="app-header__title">Extract Function</h1>
+        <p class="app-header__subtitle">함수 추출 — 직접 해보는 리팩토링 튜토리얼</p>
+      </header>
+
+      <div id="progress-container"></div>
+
+      <div id="step-container" class="step-container"></div>
+
+      <nav class="nav" aria-label="스텝 이동">
+        <button type="button" class="btn btn--secondary" id="nav-prev">← 이전</button>
+        <button type="button" class="btn btn--primary" id="nav-next">다음 →</button>
+      </nav>
+    </main>
+
+    <script type="module">
+// ===== data/exercises.js =====
+// @MX:ANCHOR: FACTORY — 코드 없는 추상 시각화(공장 라인)의 단일 데이터 소스.
+// @MX:REASON: FactoryStage가 의존. 코드 문자열 0 — 톱니/흐름/이름표 같은 추상 요소만 기술.
+// @MX:NOTE: 함수 추출을 "큰 기계 덩어리에서 한 공정 묶음을 떼어 별도 모듈로" 비유.
+
+// 흐름 방향: 'in'=입력(밖→안, 매개변수) / 'out'=출력(안→밖, 반환) / 'local'=지역(안에서만)
+const FLOW = {
+	in: {
+		label: "들어가는 재료",
+		sub: "밖에서 모듈로 — 매개변수처럼",
+		color: "var(--flow-in)",
+		glyph: "●",
+	},
+	out: {
+		label: "나오는 완성품",
+		sub: "모듈에서 밖으로 — 반환값처럼",
+		color: "var(--flow-out)",
+		glyph: "✔",
+	},
+	local: {
+		label: "안에서만 도는 톱니",
+		sub: "모듈 안에만 머묾 — 지역변수처럼",
+		color: "var(--flow-local)",
+		glyph: "○",
+	},
+};
+const FACTORY = {
+	// 큰 기계(원래 함수) 안의 톱니들. group: 'plain'=회색 잡톱니 / 'pick'=청록 추출 묶음(한 가지 일)
+	teeth: [
+		{ group: "plain" },
+		{ group: "plain" },
+		{ group: "pick" },
+		{ group: "pick" },
+		{ group: "pick" },
+		{ group: "plain" },
+		{ group: "plain" },
+	],
+	moduleLabel: "합계 내기", // 추출된 모듈 이름표(코드 아님, 한국어 동작 명사)
+	bodyLabel: "큰 기계 — 원래 흐름",
+	// 검수 게이지: 추출 전/후 항상 동일해야 하는 완성품 개수(동작 보존 증명)
+	inspectionCount: 3,
+	// 흐름 입자 — 입력/출력/지역 각 몇 개
+	flows: { in: 3, out: 1, local: 2 },
+	// 한 줄 안내(진입 마이크로카피)
+	hint: '청록색 묶음이 "한 가지 일"을 해요. 떼어내 별도 기계로 만들어 보세요.',
+	why: '큰 기계 안에 여러 일이 뒤섞여 있어요. 그중 한 가지 일을 하는 묶음을 떼어 "이름 붙은 작은 기계"로 만들면, 큰 기계는 그걸 부르기만 하면 돼서 훨씬 단순해져요.',
+};
+
+
+// ===== core/StorageService.js =====
+// @MX:NOTE: localStorage 어댑터. 외부 API가 없으므로 진행 상태의 유일한 영속 계층.
+// @MX:WARN: localStorage 접근은 사파리 프라이빗 모드 등에서 throw 가능 → try/catch로 fail-safe.
+// @MX:REASON: 저장 실패가 학습 흐름을 끊으면 안 됨(저장은 부가기능). 실패 시 null/무시.
+class StorageService {
+	#key;
+
+	constructor(key = "ef-progress") {
+		this.#key = key;
+	}
+
+	/** @returns {Promise<{completed:string[], scores:Record<string,number>}|null>} */
+	async load() {
+		try {
+			const raw = localStorage.getItem(this.#key);
+			if (!raw) return null;
+			return JSON.parse(raw);
+		} catch {
+			return null;
+		}
+	}
+
+	/** @param {{completed:string[], scores:Record<string,number>}} data */
+	async save(data) {
+		try {
+			localStorage.setItem(this.#key, JSON.stringify(data));
+		} catch {
+			/* 저장 실패는 무시 — 학습 흐름 유지 우선 */
+		}
+	}
+
+	async clear() {
+		try {
+			localStorage.removeItem(this.#key);
+		} catch {
+			/* noop */
+		}
+	}
+}
+
+
+// ===== core/TutorialState.js =====
+// @MX:ANCHOR: TutorialState — 학습 진행의 단일 상태원(extends EventTarget). public 경계.
+// @MX:REASON: WizardController·ProgressIndicator·SummaryStep이 모두 구독(fan_in ≥ 3).
+//   상태 변경은 오직 이 클래스의 메서드를 통해서만 — 외부 직접 변형 금지.
+// @MX:NOTE: 통신은 CustomEvent('state:change', {detail})로만. 직접 메서드 양방향 결합 금지.
+class TutorialState extends EventTarget {
+	#completed; // Set<string>
+	#scores; // Map<string, number>
+	/** @type {StorageService} */
+	#storage;
+
+	/** @param {StorageService} storage 생성자 주입 */
+	constructor(storage) {
+		super();
+		this.#storage = storage;
+		this.#completed = new Set();
+		this.#scores = new Map();
+	}
+
+	/** 저장된 진행 복원. async init 패턴. */
+	async init() {
+		const data = await this.#storage.load();
+		if (data) {
+			for (const id of data.completed || []) this.#completed.add(id);
+			for (const [k, v] of Object.entries(data.scores || {}))
+				this.#scores.set(k, v);
+		}
+	}
+
+	/**
+	 * 한 실습/스텝 완료 기록.
+	 * @param {string} id 스텝 또는 예제 id
+	 * @param {number} score 0~100
+	 */
+	complete(id, score = 100) {
+		this.#completed.add(id);
+		this.#scores.set(id, score);
+		this.#emitChange();
+		this.save();
+	}
+
+	isCompleted(id) {
+		return this.#completed.has(id);
+	}
+
+	/** 완료된 스텝 id 집합(복사본) */
+	getCompletedSet() {
+		return new Set(this.#completed);
+	}
+
+	/** 점수 합산 평균(0~100). 완료 없으면 0. */
+	getScore() {
+		if (this.#scores.size === 0) return 0;
+		let sum = 0;
+		for (const v of this.#scores.values()) sum += v;
+		return Math.round(sum / this.#scores.size);
+	}
+
+	save() {
+		this.#storage.save({
+			completed: [...this.#completed],
+			scores: Object.fromEntries(this.#scores),
+		});
+	}
+
+	#emitChange() {
+		this.dispatchEvent(
+			new CustomEvent("state:change", {
+				detail: { completed: [...this.#completed], score: this.getScore() },
+			}),
+		);
+	}
+}
+
+
+// ===== ui/FactoryStage.js =====
+// @MX:ANCHOR: FactoryStage — 코드 없는 추상 함수추출 시각화(공장 라인) 무대. 순수 DOM + CSS.
+// @MX:REASON: VisualizeStep이 의존. 상태는 extracted(boolean)뿐. 애니메이션은 CSS 클래스 토글.
+// @MX:NOTE: 큰 기계(BODY) 안 청록 묶음 → 모듈로 분리, 입력/출력/지역 흐름 점, 검수 게이지(동작 보존).
+//   접근성: reduced-motion 시 흐름 입자 정적, 키보드 조작, aria-live.
+class FactoryStage {
+	constructor(data = FACTORY) {
+		this.d = data;
+		this.el = null;
+		this.extracted = false;
+		this._onChange = null;
+	}
+
+	onChange(cb) {
+		this._onChange = cb;
+	}
+
+	render() {
+		const root = document.createElement("div");
+		root.className = "factory";
+		root.dataset.extracted = "false";
+
+		// 무대(SVG) — viewBox 좌표계로 반응형
+		const board = document.createElement("div");
+		board.className = "factory__board";
+
+		// 큰 기계(BODY) 박스
+		const body = document.createElement("div");
+		body.className = "machine machine--body";
+		body.innerHTML = `<div class="machine__label">${this.d.bodyLabel}</div>`;
+		const teethRow = document.createElement("div");
+		teethRow.className = "teeth";
+		this.d.teeth.forEach((t, i) => {
+			const tooth = document.createElement("span");
+			tooth.className = `tooth tooth--${t.group}`;
+			tooth.dataset.i = String(i);
+			tooth.setAttribute("aria-hidden", "true");
+			teethRow.appendChild(tooth);
+		});
+		// 추출 후 호출 표식(빈자리 마커) — 초기 숨김
+		const callMark = document.createElement("span");
+		callMark.className = "call-mark";
+		callMark.setAttribute("aria-hidden", "true");
+		callMark.textContent = "✦";
+		teethRow.appendChild(callMark);
+		this._callMark = callMark;
+		body.appendChild(teethRow);
+
+		// 검수 게이지(라인 끝) — 동작 보존 증명
+		const gauge = document.createElement("div");
+		gauge.className = "gauge";
+		gauge.innerHTML = `<span class="gauge__label">검수</span>
+			<span class="gauge__count">${"✔".repeat(this.d.inspectionCount)}</span>
+			<span class="gauge__badge" hidden>추출 전후 동일 ✓</span>`;
+		this._gauge = gauge;
+		body.appendChild(gauge);
+
+		// 모듈(추출된 작은 기계) — 초기엔 빈 착지영역
+		const mod = document.createElement("div");
+		mod.className = "machine machine--module";
+		mod.innerHTML = `<div class="machine__label machine__label--tag">「${this.d.moduleLabel}」</div>
+			<div class="machine__placeholder">여기로 묶음이<br>떨어져 나와요</div>`;
+		this._module = mod;
+
+		board.appendChild(body);
+		board.appendChild(mod);
+		root.appendChild(board);
+
+		// 흐름 범례 + 입자(추출 후 표시)
+		const flow = document.createElement("div");
+		flow.className = "flow2";
+		flow.hidden = true;
+		this._flow = flow;
+		root.appendChild(flow);
+
+		this.el = root;
+		this._body = body;
+		return root;
+	}
+
+	extract() {
+		if (this.extracted) return;
+		this.extracted = true;
+		this.el.dataset.extracted = "true";
+
+		// 1) 청록 묶음 톱니 → 모듈로 이동(시각상 BODY에서 사라지고 MODULE에 채워짐)
+		for (const t of this.el.querySelectorAll(".tooth--pick")) {
+			t.classList.add("is-flown");
+		}
+		this._callMark.classList.add("is-active");
+		this._body.classList.add("is-slim");
+
+		// 2) 모듈 채우기
+		this._module.classList.add("is-filled");
+		const ph = this._module.querySelector(".machine__placeholder");
+		if (ph) ph.remove();
+		if (!this._module.querySelector(".teeth")) {
+			const row = document.createElement("div");
+			row.className = "teeth teeth--module";
+			for (
+				let i = 0;
+				i < this.d.teeth.filter((x) => x.group === "pick").length;
+				i++
+			) {
+				const tt = document.createElement("span");
+				tt.className = "tooth tooth--pick is-settled";
+				tt.setAttribute("aria-hidden", "true");
+				row.appendChild(tt);
+			}
+			this._module.appendChild(row);
+		}
+
+		// 3) 검수 게이지 동일 배지
+		const badge = /** @type {HTMLElement} */ (
+			this._gauge.querySelector(".gauge__badge")
+		);
+		if (badge) badge.hidden = false;
+
+		// 4) 흐름 범례 + 입자
+		this.#renderFlow();
+		this._flow.hidden = false;
+
+		if (this._onChange) this._onChange(true);
+	}
+
+	reset() {
+		if (!this.extracted) return;
+		this.extracted = false;
+		this.el.dataset.extracted = "false";
+		for (const t of this.el.querySelectorAll(".tooth--pick")) {
+			t.classList.remove("is-flown");
+		}
+		this._callMark.classList.remove("is-active");
+		this._body.classList.remove("is-slim");
+		this._module.classList.remove("is-filled");
+		const row = this._module.querySelector(".teeth--module");
+		if (row) row.remove();
+		if (!this._module.querySelector(".machine__placeholder")) {
+			const ph = document.createElement("div");
+			ph.className = "machine__placeholder";
+			ph.innerHTML = "여기로 묶음이<br>떨어져 나와요";
+			this._module.appendChild(ph);
+		}
+		const badge2 = /** @type {HTMLElement} */ (
+			this._gauge.querySelector(".gauge__badge")
+		);
+		if (badge2) badge2.hidden = true;
+		this._flow.hidden = true;
+		this._flow.innerHTML = "";
+		if (this._onChange) this._onChange(false);
+	}
+
+	#renderFlow() {
+		const order = ["in", "out", "local"];
+		const lanes = order
+			.map((dir) => {
+				const f = FLOW[dir];
+				const count = this.d.flows[dir] || 0;
+				const dots = Array.from({ length: count })
+					.map(
+						() =>
+							`<span class="flow2__dot flow2__dot--${dir}" aria-hidden="true">${f.glyph}</span>`,
+					)
+					.join("");
+				const arrow = dir === "in" ? "→" : dir === "out" ? "←" : "↻";
+				return `<div class="flow2__lane flow2__lane--${dir}">
+					<span class="flow2__arrow" aria-hidden="true">${arrow}</span>
+					<div class="flow2__body">
+						<div class="flow2__dots">${dots}</div>
+						<div class="flow2__title">${f.label}</div>
+						<div class="flow2__sub">${f.sub}</div>
+					</div>
+				</div>`;
+			})
+			.join("");
+		this._flow.innerHTML = `<div class="flow2__head">기계 안팎으로 이렇게 흘러요</div>${lanes}`;
+	}
+}
+
+
+// ===== ui/ProgressIndicator.js =====
+// @MX:NOTE: 상단 스텝 도트 + 진행바. 완료 도트 클릭 시 해당 스텝 재방문(되돌아 학습).
+// @MX:REASON: 대안 A의 "전체 조망" 장점을 위저드(대안 B)에 흡수한 보강 요소(step030 선택안).
+class ProgressIndicator {
+	/** @param {string[]} stepLabels 각 스텝 라벨 */
+	constructor(stepLabels) {
+		this.labels = stepLabels;
+		this.el = null;
+		this._dotClickCb = null;
+	}
+
+	/**
+	 * @param {number} current 현재 스텝 인덱스
+	 * @param {Set<number>} completedIdx 완료 스텝 인덱스 집합
+	 * @returns {HTMLElement}
+	 */
+	render(current, completedIdx = new Set()) {
+		const wrap = document.createElement("div");
+		wrap.className = "progress";
+		wrap.setAttribute("role", "navigation");
+		wrap.setAttribute("aria-label", "학습 진행 단계");
+
+		const dots = document.createElement("div");
+		dots.className = "progress__dots";
+		this.labels.forEach((label, idx) => {
+			const item = document.createElement("button");
+			item.type = "button";
+			item.className = "progress__dot";
+			item.dataset.idx = String(idx);
+			item.setAttribute("aria-label", `${idx + 1}. ${label}`);
+			if (idx === current) item.classList.add("is-current");
+			if (completedIdx.has(idx)) item.classList.add("is-done");
+			item.innerHTML = `<span class="progress__mark" aria-hidden="true"></span><span class="progress__label">${label}</span>`;
+			dots.appendChild(item);
+		});
+		wrap.appendChild(dots);
+
+		const track = document.createElement("div");
+		track.className = "progress__track";
+		const fill = document.createElement("div");
+		fill.className = "progress__fill";
+		fill.style.width = `${this.#pct(completedIdx)}%`;
+		const pctLabel = document.createElement("span");
+		pctLabel.className = "progress__pct";
+		pctLabel.textContent = `${this.#pct(completedIdx)}%`;
+		track.appendChild(fill);
+		wrap.appendChild(track);
+		wrap.appendChild(pctLabel);
+
+		this.el = wrap;
+		wrap.addEventListener("click", (e) => {
+			const dot = /** @type {HTMLElement} */ (
+				/** @type {Element} */ (e.target).closest(".progress__dot")
+			);
+			if (dot && this._dotClickCb) this._dotClickCb(Number(dot.dataset.idx));
+		});
+		return wrap;
+	}
+
+	update(current, completedIdx = new Set()) {
+		if (!this.el) return;
+		for (const el of this.el.querySelectorAll(".progress__dot")) {
+			const dot = /** @type {HTMLElement} */ (el);
+			const idx = Number(dot.dataset.idx);
+			dot.classList.toggle("is-current", idx === current);
+			dot.classList.toggle("is-done", completedIdx.has(idx));
+		}
+		const fill = /** @type {HTMLElement} */ (
+			this.el.querySelector(".progress__fill")
+		);
+		const pctLabel = this.el.querySelector(".progress__pct");
+		const pct = this.#pct(completedIdx);
+		if (fill) fill.style.width = `${pct}%`;
+		if (pctLabel) pctLabel.textContent = `${pct}%`;
+	}
+
+	#pct(completedIdx) {
+		return Math.round((completedIdx.size / this.labels.length) * 100);
+	}
+
+	onDotClick(cb) {
+		this._dotClickCb = cb;
+	}
+}
+
+
+// ===== steps/StepView.js =====
+// @MX:ANCHOR: StepView — 모든 스텝의 공통 계약(render/onEnter/onLeave). WizardController가 의존.
+// @MX:REASON: 위저드는 구체 스텝 타입을 몰라도 render()/onEnter()/onLeave()만 호출 → 다형성 경계.
+class StepView {
+	/**
+	 * @param {object} opts { id, title }
+	 */
+	constructor(opts = {}) {
+		this.id = opts.id;
+		this.title = opts.title || "";
+		this.el = null;
+	}
+
+	/** @returns {HTMLElement} DOM 생성·반환 (서브클래스 필수 구현) */
+	render() {
+		throw new Error("StepView.render() must be implemented by subclass");
+	}
+
+	/** 스텝 진입 시 호출(선택) */
+	onEnter() {}
+
+	/** 스텝 이탈 시 정리(선택) */
+	onLeave() {}
+
+	/**
+	 * 이 스텝을 완료로 처리할 수 있는지. 게이팅 기준.
+	 * 개념/요약 스텝은 항상 true(읽기만 하면 통과), 실습은 정답 제출 시 true.
+	 */
+	canAdvance() {
+		return true;
+	}
+}
+
+
+// ===== steps/ConceptStep.js =====
+// @MX:NOTE: 개념 스텝 — 코드 없이 추상 비유로 "함수 추출"을 소개. 공장 라인 시각화의 도입.
+// @MX:REASON: 튜토리얼 전체 "코드 0줄" 정책. 비유·도형으로 직감을 먼저 심고 다음 화면에서 직접 체험.
+
+const STEPS_3 = [
+	"큰 기계 안에서 <b>한 가지 일</b>을 하는 묶음을 찾아요.",
+	"그 묶음을 떼어 <b>이름 붙은 작은 기계</b>로 만들어요.",
+	"큰 기계엔 그 작은 기계를 <b>부르는 표식</b>만 남아 단순해져요.",
+];
+class ConceptStep extends StepView {
+	constructor() {
+		super({ id: "concept", title: "함수 추출이란?" });
+	}
+
+	render() {
+		const root = document.createElement("section");
+		root.className = "step step--concept";
+
+		root.insertAdjacentHTML(
+			"beforeend",
+			`<h2 class="step__title">함수 추출이란?</h2>
+			<p class="step__lead">프로그램은 <b>큰 기계</b> 같아요. 그 안엔 여러 일이 뒤섞여 있죠.
+			그중 <b>한 가지 일</b>을 하는 부분을 떼어 <b>이름 붙은 작은 기계</b>로 만드는 것 —
+			이게 "함수 추출(Extract Function)"이에요. 하는 일은 똑같지만 훨씬 읽기 쉬워져요.</p>
+			<div class="callout callout--why">
+				<b>왜 떼어낼까요?</b> 한 기계에 일이 너무 많으면 무슨 일을 하는지 한눈에 안 보여요.
+				한 가지 일씩 작은 기계로 나누면, 큰 기계는 "이것 하고 → 저것 한다"로 깔끔해져요.
+			</div>`,
+		);
+
+		// 코드 대신: 추상 미니 도식 (뒤섞인 묶음 → 떼어낸 모듈)
+		const mini = document.createElement("div");
+		mini.className = "concept-mini";
+		mini.setAttribute("aria-hidden", "true");
+		mini.innerHTML = `
+			<div class="concept-mini__box">
+				<span class="cm-dot cm-dot--plain"></span>
+				<span class="cm-dot cm-dot--plain"></span>
+				<span class="cm-dot cm-dot--pick"></span>
+				<span class="cm-dot cm-dot--pick"></span>
+				<span class="cm-dot cm-dot--plain"></span>
+				<div class="concept-mini__cap">뒤섞인 큰 기계</div>
+			</div>
+			<span class="concept-mini__arrow">➜</span>
+			<div class="concept-mini__split">
+				<div class="concept-mini__box concept-mini__box--slim">
+					<span class="cm-dot cm-dot--plain"></span>
+					<span class="cm-dot cm-dot--plain"></span>
+					<span class="cm-dot cm-dot--call">✦</span>
+					<span class="cm-dot cm-dot--plain"></span>
+					<div class="concept-mini__cap">짧아진 큰 기계</div>
+				</div>
+				<div class="concept-mini__box concept-mini__box--mod">
+					<span class="cm-dot cm-dot--pick"></span>
+					<span class="cm-dot cm-dot--pick"></span>
+					<div class="concept-mini__cap">「떼어낸 작은 기계」</div>
+				</div>
+			</div>`;
+		root.appendChild(mini);
+
+		// 3단계 요약(코드 레시피 아님 — 추상 단계)
+		const recipe = document.createElement("div");
+		recipe.className = "recipe";
+		recipe.innerHTML = `<h3 class="recipe__title">딱 3단계예요</h3>`;
+		const ol = document.createElement("ol");
+		ol.className = "recipe__list";
+		for (const s of STEPS_3) {
+			const li = document.createElement("li");
+			li.innerHTML = s;
+			ol.appendChild(li);
+		}
+		recipe.appendChild(ol);
+		recipe.insertAdjacentHTML(
+			"beforeend",
+			`<p class="recipe__note">다음 화면에서 <b>직접 떼어내며</b> 이 과정을 눈으로 확인해요. "다음"을 눌러보세요!</p>`,
+		);
+		root.appendChild(recipe);
+
+		this.el = root;
+		return root;
+	}
+
+	canAdvance() {
+		return true;
+	}
+}
+
+
+// ===== steps/VisualizeStep.js =====
+// @MX:NOTE: VisualizeStep — 코드 없는 추상 시각화 스텝(공장 라인). 채점·게이팅 없음.
+// @MX:REASON: 함수 추출의 추상 개념을 도형·움직임만으로 체득시킨다(사용자 의도: 코드 일절 없음).
+class VisualizeStep extends StepView {
+	constructor() {
+		super({ id: "visualize", title: "직접 떼어내보기" });
+		this.stage = new FactoryStage(FACTORY);
+	}
+
+	render() {
+		const root = document.createElement("section");
+		root.className = "step step--visualize";
+
+		root.insertAdjacentHTML(
+			"beforeend",
+			`<h2 class="step__title">큰 기계에서 한 묶음 떼어내기</h2>
+			<p class="step__lead">${FACTORY.why}</p>
+			<p class="task__guide">💡 ${FACTORY.hint}</p>`,
+		);
+
+		root.appendChild(this.stage.render());
+
+		const controls = document.createElement("div");
+		controls.className = "stage-controls";
+		controls.innerHTML = `
+			<button type="button" class="btn btn--primary" id="extract-btn">✂️ 떼어내기</button>
+			<button type="button" class="btn btn--secondary" id="reset-btn" hidden>↩ 되돌리기</button>`;
+		root.appendChild(controls);
+
+		const extractBtn = /** @type {HTMLButtonElement} */ (
+			controls.querySelector("#extract-btn")
+		);
+		const resetBtn = /** @type {HTMLButtonElement} */ (
+			controls.querySelector("#reset-btn")
+		);
+
+		// aria-live 안내(시각 외 사용자)
+		const live = document.createElement("p");
+		live.className = "sr-live";
+		live.setAttribute("role", "status");
+		live.setAttribute("aria-live", "polite");
+		root.appendChild(live);
+
+		extractBtn.addEventListener("click", () => this.stage.extract());
+		resetBtn.addEventListener("click", () => this.stage.reset());
+
+		this.stage.onChange((extracted) => {
+			extractBtn.hidden = extracted;
+			resetBtn.hidden = !extracted;
+			live.textContent = extracted
+				? "한 묶음을 떼어내 별도 기계로 만들었어요. 큰 기계엔 그걸 부르는 표식만 남았어요. 검수 개수는 그대로예요."
+				: "되돌렸어요. 묶음이 큰 기계로 다시 합쳐졌어요.";
+		});
+
+		this.el = root;
+		return root;
+	}
+
+	// 자유 탐색 — 항상 다음 진행 가능(채점 게이팅 없음).
+	canAdvance() {
+		return true;
+	}
+}
+
+
+// ===== steps/SummaryStep.js =====
+// @MX:NOTE: 정리 스텝 — 점수, 핵심 체크리스트, 다시하기. TutorialState 구독.
+
+const CHECKLIST = [
+	"큰 기계 안에서 <b>한 가지 일을 하는 묶음</b>을 알아본다.",
+	"그 묶음을 떼어 <b>이름 붙은 작은 기계</b>로 만든다.",
+	"큰 기계엔 작은 기계를 <b>부르는 표식</b>만 남아 단순해진다.",
+	"기계 안팎의 흐름 — <b>들어가는 것 / 나오는 것 / 안에서만 도는 것</b>을 구분한다.",
+	"떼어내도 <b>전체가 하는 일은 똑같다</b>는 걸 안다.",
+];
+class SummaryStep extends StepView {
+	/** @param {import('../core/TutorialState.js').TutorialState} state */
+	constructor(state, onRestart) {
+		super({ id: "summary", title: "정리" });
+		this.state = state;
+		this.onRestart = onRestart;
+	}
+
+	render() {
+		const root = document.createElement("section");
+		root.className = "step step--summary";
+
+		root.insertAdjacentHTML(
+			"beforeend",
+			`<h2 class="step__title">🏁 다 둘러봤어요!</h2>
+       <div class="score">
+         <div class="score__badge" aria-hidden="true">✓</div>
+         <p class="score__msg">큰 기계에서 한 묶음이 작은 기계로 떨어져 나가고, 안팎으로 재료가 들어가고 완성품이 나오는 걸 직접 봤어요. 이게 <b>함수 추출(Extract Function)</b>의 전부예요.</p>
+       </div>
+       <h3 class="summary__subtitle">이제 이게 보여요</h3>`,
+		);
+
+		const ul = document.createElement("ul");
+		ul.className = "checklist";
+		CHECKLIST.forEach((c) => {
+			const li = document.createElement("li");
+			li.className = "checklist__item";
+			li.innerHTML = `<span class="checklist__mark" aria-hidden="true">✓</span><span>${c}</span>`;
+			ul.appendChild(li);
+		});
+		root.appendChild(ul);
+
+		root.insertAdjacentHTML(
+			"beforeend",
+			`<div class="callout callout--next">
+         <b>다음은?</b> "Extract Function"은 리팩토링의 출발점이에요.
+         이어서 <em>Inline Function</em>(반대 동작), <em>Extract Variable</em>(변수 추출),
+         <em>Rename</em>(이름 바꾸기)도 같은 방식으로 익혀보세요.
+       </div>
+       <button type="button" class="btn btn--secondary" id="restart-btn">처음부터 다시하기</button>`,
+		);
+
+		root.querySelector("#restart-btn").addEventListener("click", () => {
+			if (this.onRestart) this.onRestart();
+		});
+
+		this.el = root;
+		return root;
+	}
+
+	canAdvance() {
+		return true;
+	}
+}
+
+
+// ===== core/WizardController.js =====
+// @MX:ANCHOR: WizardController — 스텝 전이·게이팅의 단일 제어점. StepView[]·TutorialState·ProgressIndicator 조립.
+// @MX:REASON: 다음 스텝 잠금 해제 규칙(canAdvance)을 한 곳에서 강제 → 학습 순서 보장.
+// @MX:NOTE: 스텝 간 통신은 메서드 호출 + 콜백. 전역 상태 없음.
+class WizardController {
+	/**
+	 * @param {object} deps { steps, state, indicator, mount, nav }
+	 *   steps: StepView[], state: TutorialState, indicator: ProgressIndicator,
+	 *   mount: HTMLElement(스텝 마운트), nav: {prev, next} 버튼
+	 */
+	constructor({ steps, state, indicator, mount, nav }) {
+		this.steps = steps;
+		this.state = state;
+		this.indicator = indicator;
+		this.mount = mount;
+		this.nav = nav;
+		this.currentIndex = 0;
+		this.#wireNav();
+	}
+
+	#wireNav() {
+		this.nav.prev.addEventListener("click", () => this.prev());
+		this.nav.next.addEventListener("click", () => this.next());
+		this.indicator.onDotClick((idx) => {
+			// 완료했거나 현재까지 도달한 스텝만 점프 허용
+			if (idx <= this.#maxReachable()) this.render(idx);
+		});
+	}
+
+	/** 완료 인덱스 집합(개념/요약 포함). */
+	#completedIdxSet() {
+		const set = new Set();
+		this.steps.forEach((s, i) => {
+			if (this.state.isCompleted(s.id)) set.add(i);
+		});
+		return set;
+	}
+
+	/** 도달 가능한 최대 인덱스 = 첫 미완료 실습까지. */
+	#maxReachable() {
+		for (let i = 0; i < this.steps.length; i++) {
+			const s = this.steps[i];
+			if (s.canAdvance && !s.canAdvance() && !this.state.isCompleted(s.id))
+				return i;
+		}
+		return this.steps.length - 1;
+	}
+
+	render(stepIndex) {
+		const idx = Math.max(0, Math.min(stepIndex, this.steps.length - 1));
+		const prevStep = this.steps[this.currentIndex];
+		if (prevStep && idx !== this.currentIndex && prevStep.onLeave)
+			prevStep.onLeave();
+
+		this.currentIndex = idx;
+		const step = this.steps[idx];
+
+		this.mount.innerHTML = "";
+		this.mount.appendChild(step.render());
+		if (step.onEnter) step.onEnter();
+		// @MX:NOTE: scrollIntoView는 일부 환경(테스트 jsdom)에 없을 수 있어 가드.
+		//   접근성(step069): 모션 최소화 선호 시 smooth 대신 즉시 이동.
+		if (typeof this.mount.scrollIntoView === "function") {
+			const reduceMotion =
+				typeof matchMedia === "function" &&
+				matchMedia("(prefers-reduced-motion: reduce)").matches;
+			this.mount.scrollIntoView({
+				behavior: reduceMotion ? "auto" : "smooth",
+				block: "start",
+			});
+		}
+
+		this.indicator.update(idx, this.#completedIdxSet());
+		this.#updateNav();
+		if (location.hash !== `#step-${idx}`) {
+			history.replaceState(null, "", `#step-${idx}`);
+		}
+	}
+
+	#updateNav() {
+		const step = this.steps[this.currentIndex];
+		this.nav.prev.disabled = this.currentIndex === 0;
+		const isLast = this.currentIndex === this.steps.length - 1;
+		this.nav.next.style.visibility = isLast ? "hidden" : "visible";
+		// 게이팅: 진행 불가 스텝이면 "다음" 비활성
+		const gated = step.canAdvance
+			? !step.canAdvance() && !this.state.isCompleted(step.id)
+			: false;
+		this.nav.next.disabled = gated;
+		this.nav.next.title = gated
+			? "먼저 실습을 정답으로 제출해야 다음으로 갈 수 있어요"
+			: "";
+	}
+
+	/** 실습 채점 통과 시 외부에서 호출 → 게이트 갱신. */
+	notifyStepCompleted() {
+		this.indicator.update(this.currentIndex, this.#completedIdxSet());
+		this.#updateNav();
+	}
+
+	next() {
+		const step = this.steps[this.currentIndex];
+		const gated = step.canAdvance
+			? !step.canAdvance() && !this.state.isCompleted(step.id)
+			: false;
+		if (gated) return;
+		// 개념/요약 스텝은 진입만으로 완료 처리
+		if (step.canAdvance?.() && !this.state.isCompleted(step.id)) {
+			this.state.complete(step.id, 100);
+		}
+		this.render(this.currentIndex + 1);
+	}
+
+	prev() {
+		this.render(this.currentIndex - 1);
+	}
+}
+
+
+// ===== main.js =====
+// @MX:NOTE: TutorialApp 부트스트랩. new → await init() → start() 라이프사이클(step030 설계).
+// @MX:REASON: 모든 의존성을 생성자 주입으로 조립 → 전역·싱글턴 없음, 테스트 가능.
+class TutorialApp {
+	/**
+	 * @param {object} els { progressMount, stepMount, prevBtn, nextBtn }
+	 * @param {StorageService} storage
+	 * @param {TutorialState} state
+	 */
+	constructor(els, storage, state) {
+		this.els = els;
+		this.storage = storage;
+		this.state = state;
+		this.wizard = null;
+		this.indicator = null;
+	}
+
+	async init() {
+		await this.state.init();
+
+		const labels = ["개념", "직접 추출해보기", "정리"];
+		this.indicator = new ProgressIndicator(labels);
+
+		const steps = [
+			new ConceptStep(),
+			new VisualizeStep(),
+			new SummaryStep(this.state, () => this.restart()),
+		];
+
+		this.wizard = new WizardController({
+			steps,
+			state: this.state,
+			indicator: this.indicator,
+			mount: this.els.stepMount,
+			nav: { prev: this.els.prevBtn, next: this.els.nextBtn },
+		});
+	}
+
+	start() {
+		this.els.progressMount.innerHTML = "";
+		this.els.progressMount.appendChild(
+			this.indicator.render(0, this.#completedIdxSet()),
+		);
+		// 해시 기반 초기 스텝 복원
+		const fromHash = this.#stepFromHash();
+		this.wizard.render(fromHash);
+
+		window.addEventListener("popstate", () => {
+			this.wizard.render(this.#stepFromHash());
+		});
+	}
+
+	#completedIdxSet() {
+		const set = new Set();
+		const ids = ["concept", "visualize", "summary"];
+		ids.forEach((id, i) => {
+			if (this.state.isCompleted(id)) set.add(i);
+		});
+		return set;
+	}
+
+	#stepFromHash() {
+		const m = /^#step-(\d+)$/.exec(location.hash);
+		return m ? Number(m[1]) : 0;
+	}
+
+	async restart() {
+		await this.storage.clear();
+		location.hash = "#step-0";
+		location.reload();
+	}
+}
+
+// 진입점
+// @MX:NOTE: 부트스트랩 try/catch — 초기화 실패 시 빈 화면 대신 사용자 안내 표시(통일 에러 처리).
+async function bootstrap() {
+	const stepMount = document.getElementById("step-container");
+	try {
+		const els = {
+			progressMount: document.getElementById("progress-container"),
+			stepMount,
+			prevBtn: document.getElementById("nav-prev"),
+			nextBtn: document.getElementById("nav-next"),
+		};
+		const storage = new StorageService();
+		const state = new TutorialState(storage);
+		const app = new TutorialApp(els, storage, state);
+		await app.init();
+		app.start();
+	} catch (err) {
+		// 학습 흐름을 망가뜨리는 치명 오류는 사용자에게 명확히 안내
+		if (stepMount) {
+			stepMount.innerHTML = `<section class="step"><h2 class="step__title">앗, 튜토리얼을 불러오지 못했어요</h2>
+				<p class="step__lead">페이지를 새로고침해 주세요. 문제가 계속되면 브라우저를 최신 버전으로 업데이트해 주세요.</p></section>`;
+		}
+		// 콘솔에는 원인 로깅(디버깅용)
+		console.error("[Extract Function] 초기화 실패:", err);
+	}
+}
+
+if (typeof document !== "undefined") {
+	if (document.readyState === "loading") {
+		document.addEventListener("DOMContentLoaded", bootstrap);
+	} else {
+		bootstrap();
+	}
+}
+
+</script>
+  </body>
+</html>
